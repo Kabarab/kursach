@@ -13,27 +13,65 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Qt 6
+      - name: Install Qt 6 and MinGW 13.1.0
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.1'
           host: 'windows'
           target: 'desktop'
           arch: 'win64_mingw'
-          modules: ''
+          tools: 'tools_mingw1310,qt.tools.win64_mingw1310 tools_ninja,qt.tools.ninja'
+          cache: true
 
-      - name: Configure CMake
-        run: cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+      - name: Configure and Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $qtBase = Split-Path (Split-Path $env:QT_ROOT_DIR -Parent) -Parent
+          $mingwBin = (Get-ChildItem -Path $qtBase -Filter "g++.exe" -Recurse | Select-Object -First 1).DirectoryName
+          $ninjaExe = (Get-ChildItem -Path $qtBase -Filter "ninja.exe" -Recurse | Select-Object -First 1).FullName
+          $env:PATH = "$mingwBin;$env:QT_ROOT_DIR\bin;$env:PATH"
 
-      - name: Build
-        run: cmake --build build --config Release
+          $qtPrefix = $env:QT_ROOT_DIR.Replace('\', '/')
+          $cxxCompiler = (Join-Path $mingwBin "g++.exe").Replace('\', '/')
+          $ninjaPath = $ninjaExe.Replace('\', '/')
+
+          Write-Host "Using MinGW: $mingwBin"
+          Write-Host "Using Ninja: $ninjaPath"
+          Write-Host "Using Qt: $qtPrefix"
+          & "$mingwBin\g++.exe" --version
+
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$qtPrefix" `
+            -DCMAKE_CXX_COMPILER="$cxxCompiler" `
+            -DCMAKE_MAKE_PROGRAM="$ninjaPath"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package with windeployqt
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          $qtBase = Split-Path (Split-Path $env:QT_ROOT_DIR -Parent) -Parent
+          $mingwBin = (Get-ChildItem -Path $qtBase -Filter "g++.exe" -Recurse | Select-Object -First 1).DirectoryName
+          $env:PATH = "$mingwBin;$env:QT_ROOT_DIR\bin;$env:PATH"
+
           New-Item -ItemType Directory -Force -Path dist
           Copy-Item build/kursach.exe dist/
-          windeployqt --release dist/kursach.exe
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime dist/kursach.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll")) {
+            $src = Join-Path $mingwBin $dll
+            if ((Test-Path $src) -and -not (Test-Path (Join-Path dist $dll))) {
+              Copy-Item $src dist/
+            }
+          }
+
+          Get-ChildItem -Recurse dist/
 
       - name: Upload Windows Release Artifact
         uses: actions/upload-artifact@v4
