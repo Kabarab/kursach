@@ -25,14 +25,34 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-brotli
+            mingw-w64-ucrt-x86_64-bzip2
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-graphite2
+            mingw-w64-ucrt-x86_64-harfbuzz
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-libtiff
+            mingw-w64-ucrt-x86_64-libwebp
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-pcre2
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-zstd
             mingw-w64-ucrt-x86_64-qt6-static
 
       - name: Configure and Build Static EXE
         shell: msys2 {0}
         run: |
+          QT_STATIC_DIR="$(cygpath -m /ucrt64/qt6-static)"
+          echo "QT_STATIC_DIR=${QT_STATIC_DIR}"
+          PKG_CONFIG_ARGN="--static" \
+          MSYS2_ARG_CONV_EXCL="-DCMAKE_FIND_LIBRARY_SUFFIXES=" \
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH=/ucrt64/qt6-static
+            -DCMAKE_PREFIX_PATH="${QT_STATIC_DIR}" \
+            -DCMAKE_FIND_LIBRARY_SUFFIXES=".a"
           cmake --build build
           strip build/kursach.exe
           ls -lh build/kursach.exe
